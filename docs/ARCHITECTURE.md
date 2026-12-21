@@ -100,6 +100,19 @@ token, optionally grants `AUTH_ADMIN`, and records audit events. Reissuing for a
 its earlier pending invitation. Both login providers resolve to immutable internal `uid` values
 before authorization and token customization.
 
+## Authorization persistence and authentication time
+
+The JDBC authorization service uses Spring Security's Jackson 3 modules for both reading and
+writing OAuth authorization state. Its polymorphic validator includes the application's
+local-user principal and the immutable authority-list types it uses. Local principal JSON
+omits the credential hash and derived account-status properties. Principal identity is based
+on the immutable internal user ID so a restored authorization can correlate with its session.
+
+Successful Google sign-in records an authorization-code authentication factor with its
+authentication time. Password authentication supplies its password factor through Spring
+Security. These timestamps survive authorization persistence and support ID token issuance
+for registered browser sessions and subsequent refreshes.
+
 ## Supported flows
 
 - Authorization Code with PKCE for interactive users.

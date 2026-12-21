@@ -46,3 +46,5 @@ admin frontend acceptance criteria are maintained in `ADMIN_UI_REQUIREMENTS.md`.
   invited administrator role, and audit the complete invitation lifecycle.
 - [ ] `AUTH-012` Password-account recovery and controls -- add password reset, credential
   disablement, session invalidation, login throttling, and administrator unlock operations.
+- [x] `AUTH-013` Containerized local application -- build and run the backend and administration
+  UI together through Docker Compose with the shared local PostgreSQL database.

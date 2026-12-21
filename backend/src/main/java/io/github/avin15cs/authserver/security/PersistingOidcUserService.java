@@ -15,6 +15,7 @@ import org.springframework.security.oauth2.client.userinfo.OAuth2UserService;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.FactorGrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.stereotype.Service;
 
@@ -52,6 +53,11 @@ public class PersistingOidcUserService implements OAuth2UserService<OidcUserRequ
         roles.grantBootstrapAdministrator(persisted, properties.admin().bootstrapEmails());
 
         Set<GrantedAuthority> authorities = new LinkedHashSet<>(user.getAuthorities());
+        // Spring Security 7.1 requires the authentication factor timestamp for ID tokens.
+        if (authorities.stream().noneMatch(authority -> authority instanceof FactorGrantedAuthority factor
+                && FactorGrantedAuthority.AUTHORIZATION_CODE_AUTHORITY.equals(factor.getAuthority()))) {
+            authorities.add(FactorGrantedAuthority.fromAuthority(FactorGrantedAuthority.AUTHORIZATION_CODE_AUTHORITY));
+        }
         roles.findRoles(persisted.id(), AuthUserRoleRepository.AUTH_SERVER_AUDIENCE).stream()
                 .map(role -> new SimpleGrantedAuthority("ROLE_" + role))
                 .forEach(authorities::add);

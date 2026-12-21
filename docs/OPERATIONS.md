@@ -110,6 +110,14 @@ The configured URL Shortener clients remain bootstrap registrations. Their deplo
 still come from runtime secret configuration, while their audience and enabled state are
 reconciled into `auth_client_metadata` at startup. Prefer the management API for new clients.
 
+## OAuth callback troubleshooting
+
+After deploying the authorization-code token issuance repair, use a fresh authorization
+request and sign in again. A browser session created before the fix may lack Google
+authentication-factor metadata. Existing authorization records and user accounts do not
+need a database reset. Restarting development services alone does not clear persisted
+browser sessions, so use a new private browser session or sign out of the Auth Server.
+
 ## Signing-key rotation
 
 1. Add the new private JWK and retain the old public JWK in `AUTH_JWK_SET`.

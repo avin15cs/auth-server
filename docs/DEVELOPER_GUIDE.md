@@ -94,6 +94,39 @@ After signing in as a persisted `AUTH_ADMIN`, open Swagger UI at
 documents only `/api/**` management and session endpoints. For a mutation, first call
 `GET /api/session` and send the returned CSRF token using its returned header name.
 
+## Full application with Docker Compose
+
+Configure `.env` with the local database credentials, private JWK Set, Google OAuth client,
+and URL Shortener client secret as in the native setup. Stop any native Auth Server process
+on port 9000 and run from the repository root:
+
+```powershell
+npm run compose:up
+```
+
+The command ensures the shared PostgreSQL container and service-owned database exist, then
+builds and starts the combined Spring Boot and React application container. Compose overrides
+the JDBC host to `postgres`, sets the local Spring profile, and sets the public issuer and
+admin UI origin to `http://localhost:9000`. Secrets are read from `.env` at runtime. Both the
+admin UI and discovery endpoint are available on port 9000 without a separate Vite process.
+The Google callback remains `http://localhost:9000/login/oauth2/code/google`.
+
+Use the URL Shortener frontend's actual origin for `URL_SHORTENER_POST_LOGOUT_URI` in `.env`
+(for its Docker Compose frontend, `http://localhost/`).
+
+For detached operation and readiness checks:
+
+```powershell
+npm run compose:up -- --detach
+docker compose ps auth-server
+docker compose logs -f auth-server
+```
+
+Stop the application with `docker compose stop auth-server`, or press `Ctrl+C` when running
+the attached startup command. The shared database stays running for both repositories.
+The shared Compose project may report URL Shortener containers as orphans. Keep those
+containers by avoiding `--remove-orphans` and use the service-specific stop command.
+
 ## Environment variables
 
 | Variable | Purpose | Secret |

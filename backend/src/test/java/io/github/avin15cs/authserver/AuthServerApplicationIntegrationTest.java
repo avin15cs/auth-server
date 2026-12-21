@@ -1,6 +1,9 @@
 package io.github.avin15cs.authserver;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestBuilders.formLogin;
@@ -11,9 +14,22 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.forwardedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrlPattern;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import io.github.avin15cs.authserver.security.PersistingOidcUserService;
+import io.github.avin15cs.authserver.config.AuthServerProperties;
+import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserService;
+import org.springframework.test.util.ReflectionTestUtils;
+import java.time.Instant;
+import org.springframework.security.oauth2.core.oidc.OidcIdToken;
+import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserRequest;
+import org.springframework.security.core.authority.FactorGrantedAuthority;
+import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import java.security.MessageDigest;
+import org.springframework.web.util.UriComponentsBuilder;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import com.nimbusds.jose.jwk.JWKSet;
@@ -174,21 +190,80 @@ class AuthServerApplicationIntegrationTest {
                 .andExpect(jsonPath("$.invitationsEnabled").value(true))
                 .andExpect(jsonPath("$.admin").value(true));
 
-        mockMvc.perform(get("/oauth2/authorize")
-                        .session(session)
-                        .queryParam("response_type", "code")
-                        .queryParam("client_id", "url-shortener")
-                        .queryParam("redirect_uri", "http://localhost/callback")
-                        .queryParam("scope", "openid")
-                        .queryParam("state", "local-login-state")
-                        .queryParam("code_challenge", "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG")
-                        .queryParam("code_challenge_method", "S256"))
-                .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrlPattern("http://localhost/callback?code=*&state=local-login-state"));
+        var tokens = exchangeAuthorizationCode(get("/oauth2/authorize").session(session));
+        assertThat(tokens.get("id_token")).isNotNull();
+        var access = SignedJWT.parse((String) tokens.get("access_token")).getJWTClaimsSet();
+        assertThat(access.getStringClaim("subject_type")).isEqualTo("user");
+        assertThat(access.getStringClaim("uid")).isNotBlank();
 
         mockMvc.perform(formLogin().user("admin").password("wrong-password"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("http://localhost:5173/?loginError=true"));
+    }
+
+    @Test
+    void googleLoginCanExchangeAuthorizationCodeForIdToken() throws Exception {
+        var service = new PersistingOidcUserService(
+                users, roles, applicationContext.getBean(
+                        AuthServerProperties.class));
+        var delegate = mock(
+                OidcUserService.class);
+        ReflectionTestUtils.setField(service, "delegate", delegate);
+        var now = Instant.now();
+        var upstream = new OidcIdToken(
+                "upstream-test-id-token", now, now.plusSeconds(300),
+                Map.of("sub", "google-code-test", "email", "google-code@example.test",
+                        "email_verified", true));
+        var oidcUser = new DefaultOidcUser(
+                Set.of(new SimpleGrantedAuthority("OIDC_USER")),
+                upstream);
+        var request = mock(
+                OidcUserRequest.class);
+        when(delegate.loadUser(request)).thenReturn(oidcUser);
+        var principal = service.loadUser(request);
+        assertThat(principal.getAuthorities()).anySatisfy(authority ->
+                assertThat(authority).isInstanceOf(
+                        FactorGrantedAuthority.class));
+        var authentication = new OAuth2AuthenticationToken(
+                principal, principal.getAuthorities(), "google");
+        var tokens = exchangeAuthorizationCode(get("/oauth2/authorize").with(
+                authentication(authentication)));
+        assertThat(tokens.get("id_token")).isNotNull();
+        assertThat(SignedJWT.parse((String) tokens.get("access_token"))
+                .getJWTClaimsSet().getStringClaim("uid")).isNotBlank();
+    }
+
+    private Map<String, Object> exchangeAuthorizationCode(
+            MockHttpServletRequestBuilder authorization)
+            throws Exception {
+        String verifier = "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG";
+        String challenge = Base64.getUrlEncoder().withoutPadding().encodeToString(
+                MessageDigest.getInstance("SHA-256")
+                        .digest(verifier.getBytes(StandardCharsets.US_ASCII)));
+        String redirect = mockMvc.perform(authorization
+                        .queryParam("response_type", "code")
+                        .queryParam("client_id", "url-shortener")
+                        .queryParam("redirect_uri", "http://localhost/callback")
+                        .queryParam("scope", "openid")
+                        .queryParam("state", "code-exchange-state")
+                        .queryParam("code_challenge", challenge)
+                        .queryParam("code_challenge_method", "S256"))
+                .andExpect(status().is3xxRedirection())
+                .andReturn().getResponse().getRedirectedUrl();
+        String code = UriComponentsBuilder.fromUriString(redirect)
+                .build().getQueryParams().getFirst("code");
+        assertThat(code).isNotBlank();
+        String credentials = Base64.getEncoder().encodeToString(
+                "url-shortener:test-client-secret-with-sufficient-entropy".getBytes(StandardCharsets.UTF_8));
+        var response = mockMvc.perform(post("/oauth2/token")
+                        .header("Authorization", "Basic " + credentials)
+                        .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                        .param("grant_type", "authorization_code")
+                        .param("code", code)
+                        .param("redirect_uri", "http://localhost/callback")
+                        .param("code_verifier", verifier))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        return JSONObjectUtils.parse(response.getContentAsString());
     }
 
     @Test

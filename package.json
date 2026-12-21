@@ -10,7 +10,8 @@
     "dev": "npm run db:ensure && concurrently --kill-others-on-fail --names backend,admin-ui --prefix-colors blue,magenta \"npm:dev:backend:app\" \"npm:dev:admin-ui\"",
     "dev:backend": "npm run db:ensure && npm run dev:backend:app",
     "dev:backend:app": "node scripts/run-backend.mjs",
-    "dev:admin-ui": "npm --prefix admin-ui run dev"
+    "dev:admin-ui": "npm --prefix admin-ui run dev",
+    "compose:up": "npm run db:ensure && docker compose up --build --no-deps auth-server"
   },
   "devDependencies": {
     "concurrently": "10.0.7"

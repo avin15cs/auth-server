@@ -40,6 +40,37 @@ services:
       - --set=ON_ERROR_STOP=1
       - --file=/scripts/init-authserver.sql
 
+  auth-server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: auth-server
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      auth-database-init:
+        condition: service_completed_successfully
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      SPRING_PROFILES_ACTIVE: local
+      SERVER_PORT: 9000
+      DATABASE_URL: jdbc:postgresql://postgres:5432/authserver
+      AUTH_ISSUER: http://localhost:9000
+      AUTH_UI_ORIGIN: http://localhost:9000/
+    ports:
+      - "127.0.0.1:9000:9000"
+    networks:
+      - local-database
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:9000/actuator/health/readiness"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
 volumes:
   local-postgres-data:
     name: url-shortener_postgres_data

@@ -54,6 +54,22 @@ This uses the Maven wrapper with the local Spring profile and starts Vite on por
 `Ctrl+C` once to stop both application processes; PostgreSQL remains available for either
 service.
 
+### Run the entire application in Docker
+
+With Docker running and the local `.env` configured, stop any native Auth Server process
+using port 9000, then run from the repository root:
+
+```bash
+npm run compose:up
+```
+
+Compose builds the combined Spring Boot and React image and serves the administration UI
+and OAuth/OIDC endpoints at `http://localhost:9000`. The command provisions the shared
+PostgreSQL database first and attaches only to the application container. Press `Ctrl+C`
+to stop Auth Server while keeping PostgreSQL available to URL Shortener.
+Use `npm run compose:up -- --detach` to run in the background and
+`docker compose stop auth-server` to stop it. See the developer guide for configuration.
+
 Persisted `AUTH_ADMIN` users can open the management API documentation at
 `/swagger-ui.html`. The OpenAPI JSON is available at `/v3/api-docs`; both endpoints require
 the same authenticated administrator session as the management API.

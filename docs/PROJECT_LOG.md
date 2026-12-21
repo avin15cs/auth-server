@@ -17,9 +17,19 @@ This log records completed architectural milestones. Planned work remains in
 | Liquibase migration baseline | Current development | Completed | Pre-production Flyway history replaced with ordered Liquibase formatted-SQL changesets, a single master changelog, PostgreSQL integration coverage, and documented local migration behavior. |
 | Unified local development command | Current development | Completed | Root npm runner loads ignored local configuration and starts the Maven backend plus Vite administration UI together with labeled output and coordinated shutdown. |
 | Shared local PostgreSQL bootstrap | Current development | Completed | Auth Server and URL Shortener reuse the `postgres-db` container while retaining separate databases, roles, and Liquibase histories; either repository can idempotently create the shared server and its owned database. |
+| Containerized local application | Current development | Completed | Docker Compose builds and serves the combined backend and administration UI, loads runtime configuration from the ignored environment file, and starts via `npm run compose:up` using the shared PostgreSQL database. |
 | Development local administrator login | Current development | Completed | Optional local-profile username/password authentication alongside Google, BCrypt-hashed PostgreSQL credentials, persisted administrator identity, CSRF-protected form login, saved-request redirects, and explicit production fail-closed gating. |
 | Production user invitations | Current development | Completed | Audited administrator-created setup links, hashed expiring one-time tokens, recipient-selected BCrypt credentials, optional invited `AUTH_ADMIN`, CSRF-protected acceptance, and administration UI workflows. |
 | Documentation baseline | Current development | Completed | Repository instructions, architecture, developer guide, admin UI contract, CI/CD guide, operations, roadmap, and engineering log aligned. |
+
+### OAuth authorization-code token issuance repair
+
+- Configured the JDBC authorization JSON mapper to restore local and invited user principals
+  using a narrow type allowlist while excluding password hashes from newly written authorizations.
+- Preserved Google sign-in authentication-factor timestamps for Spring Security 7.1 ID token
+  issuance and keyed restored local principals by immutable user ID.
+- Added PostgreSQL integration coverage that exchanges PKCE authorization codes for tokens
+  after local and Google-backed authentication.
 
 ## Architectural decisions
 
